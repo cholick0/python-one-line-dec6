@@ -6,6 +6,7 @@ is provided by the grader; this program never creates or removes it.
 Silent on success.
 """
 
+import ast
 import os
 import sys
 from pathlib import Path
@@ -23,8 +24,21 @@ def validate(line: str) -> None:
         raise ValueError("entry line is empty")
     if "\n" in line or "\r" in line:
         raise ValueError("entry must be a single line")
+    if line != line.strip():
+        raise ValueError("entry line must not have leading or trailing whitespace")
+    if ";" in line:
+        raise ValueError("entry must be one statement, not semicolon-chained statements")
     if len(line) > MAX_CHARS:
         raise ValueError(f"entry line is {len(line)} characters, over the {MAX_CHARS} limit")
+    # The whole file (line plus its trailing newline) must stay inside the
+    # kit's 500-character gate, counted in UTF-8 bytes as written.
+    if len((line + "\n").encode("utf-8")) > MAX_CHARS:
+        raise ValueError("entry file would exceed the 500-character gate")
+    # The line must be valid Python that would run as written: it has to
+    # compile, and parse as exactly one statement.
+    compile(line, "<entry>", "exec")
+    if len(ast.parse(line).body) != 1:
+        raise ValueError("entry must parse as exactly one statement")
 
 
 def main() -> int:
@@ -37,6 +51,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (ValueError, OSError) as exc:
+    except (ValueError, SyntaxError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         sys.exit(1)
